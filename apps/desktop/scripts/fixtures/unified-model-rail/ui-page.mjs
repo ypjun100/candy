@@ -16,6 +16,7 @@ export default {
     'cindy-personal': { about: 'Personal Cindy AI source identity in the real model selector' },
     'cindy-xd': { about: 'XD Cindy AI source identity beside the unchanged Auto model' },
     'cindy-organization': { about: 'Long organization name in the real provider rail' },
+    'favorite-picked': { about: 'Reopened after picking a favorite: that favorite row carries the mark and is in view, not the same model under its provider' },
   },
   async check(page, ui) {
     await page.getByRole('listbox', { name: await ui.t('newChat.modelSelector.modelListAria') }).waitFor();
@@ -74,6 +75,25 @@ export default {
     }
     if (ui.case === 'default') {
       await ui.capture('all-view');
+      return;
+    }
+    if (ui.case === 'favorite-picked') {
+      // Both sides of --compare settle on their marked row before the capture; only then
+      // check that the mark is the picked favorite alone.
+      await page.waitForFunction(() => {
+        const list = document.querySelector('[role="listbox"]');
+        const marked = list?.querySelector('[data-model-selected="true"]');
+        if (!list || !marked) return false;
+        const outer = list.getBoundingClientRect();
+        const row = marked.getBoundingClientRect();
+        return row.top >= outer.top - 0.5 && row.bottom <= outer.bottom + 0.5;
+      });
+      await ui.capture('favorite-picked');
+      const favorites = page.getByRole('group', { name: await ui.t('newChat.modelSelector.unified.favoritesGroup'), exact: true });
+      const picked = favorites.getByRole('option').filter({ hasText: 'Opus 5' });
+      const marked = await page.locator('[role="listbox"] [data-model-selected="true"]').count();
+      if (marked !== 1) throw new Error(`Expected one marked row, got ${marked}`);
+      if (await picked.getAttribute('data-model-selected') !== 'true') throw new Error('The picked favorite does not carry the mark');
       return;
     }
     // 切到「最近」格:三条最近使用,其中 GPT-5.6(codex) 带 Ultrafast、GPT-5.6(cc) 带 Fast。

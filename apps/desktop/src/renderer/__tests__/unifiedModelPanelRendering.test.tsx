@@ -3918,7 +3918,7 @@ describe('统一面板 · 新会话选中直通', () => {
     });
   });
 
-  it('收藏配置是否匹配都只在模型本体标记选中', () => {
+  it('marks the picked favorite instead of its model row while the task runs that exact copy', () => {
     const uid = addModelFavorite({ providerId: 'xd', modelId: 'gpt-5.5', agent: 'codex' });
     const { unmount } = render(
       React.createElement(ModelSelectorContent, {
@@ -3938,7 +3938,7 @@ describe('统一面板 · 新会话选中直通', () => {
     );
     let selected = screen.getByRole('listbox').querySelectorAll('[data-model-selected="true"]');
     expect(selected).toHaveLength(1);
-    expect(selected[0].getAttribute('data-unified-anchor')).toBe('model::xd::gpt-5.5');
+    expect(selected[0].getAttribute('data-unified-anchor')).toBe(`fav::${uid}`);
     unmount();
 
     // 锚点在当前 owner 的收藏里查无此条(删除 / 切账号)→ 不许两头落空。
@@ -3986,6 +3986,98 @@ describe('统一面板 · 新会话选中直通', () => {
     const selected = screen.getByRole('listbox').querySelectorAll('[data-model-selected="true"]');
     expect(selected).toHaveLength(1);
     expect(selected[0].getAttribute('data-unified-anchor')).toBe('model::xd::gpt-5.5');
+  });
+
+  /**
+   * Test value
+   * - Production entry and observable result: the real ModelSelectorContent opening the unified panel;
+   *   the list opens scrolled so the favorite row the user picked is on screen and carries the mark.
+   * - Rule: model-selector-unified.md §1.5 (a picked favorite carries the selection) and §1.6 (opening
+   *   alignment follows the marked row).
+   * - Coverage gap: opening alignment only had pure-function cases (computeSelectedRowScrollTop); no case
+   *   opened the panel on a picked favorite, and a windowed list draws favorites above its virtual rows.
+   * - Minimal failing input: four favorites with the picked one below the first screen; the old rule
+   *   aligned the model row further down, and a windowed list reset to the top.
+   * - Tier: unit (jsdom, real component; layout geometry is stubbed because jsdom has none).
+   */
+  it.each([
+    { layout: 'every row rendered', fillerModels: 0 },
+    { layout: 'windowed list with favorites drawn above it', fillerModels: 100 },
+  ])('reopens scrolled to the picked favorite row ($layout)', async ({ fillerModels }) => {
+    addModelFavorite({ providerId: 'openai', modelId: 'gpt-5.6', agent: 'codex' });
+    addModelFavorite({ providerId: 'openai', modelId: 'gpt-5.6', agent: 'codex', effort: 'low' });
+    addModelFavorite({ providerId: 'xd', modelId: 'gpt-5.5', agent: 'codex', effort: 'low' });
+    const pickedUid = addModelFavorite({ providerId: 'xd', modelId: 'gpt-5.5', agent: 'codex' });
+    // jsdom has no layout: give the list a 200px viewport and stack its rows 100px apart in DOM order.
+    const viewport = 200;
+    const scrollTops = new WeakMap<Element, number>();
+    const rect = (top: number, height: number) =>
+      ({ top, bottom: top + height, left: 0, right: 320, width: 320, height, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    const spies = [
+      vi.spyOn(Element.prototype, 'scrollTop', 'get').mockImplementation(function (this: Element) {
+        return scrollTops.get(this) ?? 0;
+      }),
+      vi.spyOn(Element.prototype, 'scrollTop', 'set').mockImplementation(function (this: Element, value: number) {
+        scrollTops.set(this, value);
+      }),
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+        return this.getAttribute('role') === 'listbox' ? viewport : 0;
+      }),
+      vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+        return this.getAttribute('role') === 'listbox' ? 100_000 : 0;
+      }),
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const list = this.closest('[role="listbox"]');
+        if (!list || this === list) return rect(0, this === list ? viewport : 0);
+        if (!this.hasAttribute('data-unified-anchor')) return rect(0, 0);
+        const index = [...list.querySelectorAll('[data-unified-anchor]')].indexOf(this);
+        return rect(index * 100 - list.scrollTop, 60);
+      }),
+    ];
+    onTestFinished(() => spies.forEach((spy) => spy.mockRestore()));
+    const windowed = fillerModels > 0
+      ? {
+          providersOverride: (providersRef.providers as ProviderView[]).map((provider) => {
+            if (provider.id !== 'openai') return provider;
+            const [model] = provider.models.codex!;
+            const fillers = Array.from({ length: fillerModels }, (_, index) => ({
+              ...model!, id: `filler-${index}`, name: `Filler ${index}`,
+            }));
+            return { ...provider, models: { ...provider.models, codex: [model!, ...fillers] } };
+          }),
+          // A mode list above the catalog moves the favorites into the list prefix, outside the windowed rows.
+          modelGroups: {
+            config: { routes: [{ id: 'mode', name: 'Mode', strategy: 'order' as const, candidates: [] }] },
+            active: null, onSelect: vi.fn(), onManage: vi.fn(),
+          },
+        }
+      : {};
+
+    render(
+      <ModelSelectorContent
+        remoteAgent={undefined}
+        modelId="gpt-5.5"
+        vendorKey="codex"
+        effort="high"
+        onModelChange={vi.fn()}
+        onEffortChange={vi.fn()}
+        currentProviderId="xd"
+        onProviderChange={onProviderChange}
+        unifiedPanel
+        selectedFavoriteUid={pickedUid}
+        {...windowed}
+      />,
+    );
+
+    // A large catalog mounts its rows one frame after the search box paints.
+    const list = await screen.findByRole('listbox');
+    const picked = list.querySelector<HTMLElement>(`[data-unified-anchor="fav::${pickedUid}"]`)!;
+    expect(picked.getAttribute('data-model-selected')).toBe('true');
+    await waitFor(() => {
+      const { top, bottom } = picked.getBoundingClientRect();
+      expect(top).toBeGreaterThanOrEqual(0);
+      expect(bottom).toBeLessThanOrEqual(viewport);
+    });
   });
 });
 
@@ -4601,7 +4693,9 @@ describe('统一选择器 · 旧偏好与配置变更回归', () => {
     });
     const selected = () =>
       screen.getByRole('listbox').querySelector('[data-model-selected="true"]');
-    expect(selected()?.getAttribute('data-unified-anchor')).toBe('model::xd::gpt-5.5');
+    // The task runs this favorite's exact copy, so the favorite carries the mark; once the
+    // favorite changes elsewhere, the mark returns to the model row with the actual config.
+    expect(selected()?.getAttribute('data-unified-anchor')).toBe(`fav::${uid}`);
     await act(async () => {
       updateModelFavorite(uid, { fast: true });
     });
