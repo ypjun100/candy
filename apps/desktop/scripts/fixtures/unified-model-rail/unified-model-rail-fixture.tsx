@@ -92,7 +92,16 @@ const customProviders = [{
 recordRecentModel({ providerId: 'openai', modelId: 'gpt-5.6', agent: 'codex', effort: 'high', fast: 'ultrafast' }, Date.now() - 60_000);
 recordRecentModel({ providerId: 'openai', modelId: 'gpt-5.6', agent: 'cc', effort: 'medium', fast: true }, Date.now() - 30_000);
 recordRecentModel({ providerId: 'anthropic', modelId: 'claude-opus-5', agent: 'cc', effort: 'high' }, Date.now() - 10_000);
-addModelFavorite({ providerId: 'anthropic', modelId: 'claude-opus-5', agent: 'cc', effort: 'high' });
+const opusFavoriteUid = addModelFavorite({ providerId: 'anthropic', modelId: 'claude-opus-5', agent: 'cc', effort: 'high' });
+
+// favorite-picked: enough rows that the model's own row sits well below the favorites.
+const fillerProvider = {
+  ...providers[0]!, id: 'example-models', name: 'Example Models',
+  models: { 'claude-code': Array.from({ length: 12 }, (_, index) => ({
+    id: `example-${index + 1}`, name: `Example model ${index + 1}`, group: 'example', sortOrder: index + 1,
+    contextWindow: 200000, efforts: ['low', 'medium', 'high'], defaultEffort: 'medium',
+  })) },
+} as unknown as ProviderView;
 
 const share: ProviderShareReceived = {
   shareId: 'fixture-share', memberId: 'fixture-member', providerId: 'anthropic',
@@ -121,9 +130,12 @@ function Fixture({ scenario }: { scenario: string }) {
     ? { membershipKind: 'personal', orgSlug: null, orgName: null }
     : { membershipKind: 'org', orgSlug: scenario === 'cindy-xd' ? 'xd' : 'example', orgName: 'Example International Game Studio' }, t);
   const custom = scenario.startsWith('custom-ids');
+  // The task runs the Opus 5 favorite's exact copy (cc · high), picked from Favorites.
+  const favoritePicked = scenario === 'favorite-picked';
   const uploadedIcon = ctx.data.customIcon;
   const sourceProviders = typeof uploadedIcon === 'string'
     ? [{ ...providers[0]!, customIcon: uploadedIcon }, providers[1]!]
+    : favoritePicked ? [fillerProvider, ...providers]
     : custom ? customProviders : gateway ? [...providers, {
     ...providers[1], id: 'xd', name: accountName, auth: { method: 'managed' },
     logoKind: scenario === 'cindy-xd' ? 'xd' : 'cindy',
@@ -138,10 +150,11 @@ function Fixture({ scenario }: { scenario: string }) {
             unifiedPanel: scenario !== 'custom-ids-legacy',
             onProviderChange: () => {},
           } : {})}
+          {...(favoritePicked ? { vendorKey: 'cc' as const, selectedFavoriteUid: opusFavoriteUid } : {})}
           providersOverride={sourceProviders}
           providersOverrideState={{ status: 'ready', refresh: () => {} }}
           modelId="claude-opus-5"
-          effort="medium"
+          effort={favoritePicked ? 'high' : 'medium'}
           currentProviderId={custom ? 'custom-identity' : 'anthropic'}
           onModelChange={() => {}}
           onEffortChange={() => {}}

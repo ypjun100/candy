@@ -3918,7 +3918,7 @@ describe('统一面板 · 新会话选中直通', () => {
     });
   });
 
-  it('收藏配置是否匹配都只在模型本体标记选中', () => {
+  it('marks the picked favorite instead of its model row while the task runs that exact copy', () => {
     const uid = addModelFavorite({ providerId: 'xd', modelId: 'gpt-5.5', agent: 'codex' });
     const { unmount } = render(
       React.createElement(ModelSelectorContent, {
@@ -3938,7 +3938,7 @@ describe('统一面板 · 新会话选中直通', () => {
     );
     let selected = screen.getByRole('listbox').querySelectorAll('[data-model-selected="true"]');
     expect(selected).toHaveLength(1);
-    expect(selected[0].getAttribute('data-unified-anchor')).toBe('model::xd::gpt-5.5');
+    expect(selected[0].getAttribute('data-unified-anchor')).toBe(`fav::${uid}`);
     unmount();
 
     // 锚点在当前 owner 的收藏里查无此条(删除 / 切账号)→ 不许两头落空。
@@ -3987,7 +3987,194 @@ describe('统一面板 · 新会话选中直通', () => {
     expect(selected).toHaveLength(1);
     expect(selected[0].getAttribute('data-unified-anchor')).toBe('model::xd::gpt-5.5');
   });
+
+  /**
+   * Test value
+   * - Production entry and observable result: the real ModelSelectorContent opening the unified panel;
+   *   the list opens scrolled so the favorite row the user picked is on screen and carries the mark.
+   * - Rule: model-selector-unified.md §1.5 (a picked favorite carries the selection) and §1.6 (opening
+   *   alignment follows the marked row).
+   * - Coverage gap: opening alignment only had pure-function cases (computeSelectedRowScrollTop); no case
+   *   opened the panel on a picked favorite, and a windowed list draws favorites above its virtual rows.
+   * - Minimal failing input: four favorites with the picked one below the first screen; the old rule
+   *   aligned the model row further down, and a windowed list reset to the top.
+   * - Tier: unit (jsdom, real component; layout geometry is stubbed because jsdom has none).
+   */
+  it.each([
+    { layout: 'every row rendered', fillerModels: 0 },
+    { layout: 'windowed list with favorites drawn above it', fillerModels: 100 },
+  ])('reopens scrolled to the picked favorite row ($layout)', async ({ fillerModels }) => {
+    addModelFavorite({ providerId: 'openai', modelId: 'gpt-5.6', agent: 'codex' });
+    addModelFavorite({ providerId: 'openai', modelId: 'gpt-5.6', agent: 'codex', effort: 'low' });
+    addModelFavorite({ providerId: 'xd', modelId: 'gpt-5.5', agent: 'codex', effort: 'low' });
+    const pickedUid = addModelFavorite({ providerId: 'xd', modelId: 'gpt-5.5', agent: 'codex' });
+    stubModelListGeometry();
+    const windowed = fillerModels > 0
+      ? {
+          providersOverride: (providersRef.providers as ProviderView[]).map((provider) => {
+            if (provider.id !== 'openai') return provider;
+            const [model] = provider.models.codex!;
+            const fillers = Array.from({ length: fillerModels }, (_, index) => ({
+              ...model!, id: `filler-${index}`, name: `Filler ${index}`,
+            }));
+            return { ...provider, models: { ...provider.models, codex: [model!, ...fillers] } };
+          }),
+          // A mode list above the catalog moves the favorites into the list prefix, outside the windowed rows.
+          modelGroups: {
+            config: { routes: [{ id: 'mode', name: 'Mode', strategy: 'order' as const, candidates: [] }] },
+            active: null, onSelect: vi.fn(), onManage: vi.fn(),
+          },
+        }
+      : {};
+
+    render(
+      <ModelSelectorContent
+        remoteAgent={undefined}
+        modelId="gpt-5.5"
+        vendorKey="codex"
+        effort="high"
+        onModelChange={vi.fn()}
+        onEffortChange={vi.fn()}
+        currentProviderId="xd"
+        onProviderChange={onProviderChange}
+        unifiedPanel
+        selectedFavoriteUid={pickedUid}
+        {...windowed}
+      />,
+    );
+
+    // A large catalog mounts its rows one frame after the search box paints.
+    const list = await screen.findByRole('listbox');
+    const picked = list.querySelector<HTMLElement>(`[data-unified-anchor="fav::${pickedUid}"]`)!;
+    expect(picked.getAttribute('data-model-selected')).toBe('true');
+    await waitFor(() => expect(isInModelListView(picked)).toBe(true));
+  });
+
+  /**
+   * Test value
+   * - Production entry and observable result: the real ModelSelectorContent with a favorites store whose
+   *   items arrive after the catalog, as remote favorites do on a first open; where the list is scrolled.
+   * - Rule: model-selector-unified.md §1.6 (opening alignment follows the marked row; a manual scroll is
+   *   not taken back).
+   * - Coverage gap: the reopen cases above have their favorites before the first alignment runs.
+   * - Minimal failing input: the remembered favorite resolves one render after opening; the mark moved to
+   *   it while the list stayed aligned to the model row below it. A scroll or a pick before it resolves
+   *   keeps the list where it is (a pick can record its anchor before its config arrives).
+   * - Tier: unit (jsdom, real component; layout geometry is stubbed because jsdom has none).
+   */
+  it.each([
+    { before: 'nothing' },
+    { before: 'scroll' },
+    { before: 'pick' },
+  ] as const)('follows a remembered favorite that resolves after opening (user did $before first)', async ({ before }) => {
+    const uid = addModelFavorite({ providerId: 'xd', modelId: 'gpt-5.5', agent: 'codex' });
+    const favorite = listModelFavorites().find((item) => item.uid === uid)!;
+    stubModelListGeometry();
+    function LateFavorites({ remembered, delivered }: { remembered: boolean; delivered: boolean }) {
+      const preferences = useTransientModelPickerPreferences();
+      return (
+        <ModelSelectorContent
+          remoteAgent={undefined}
+          modelId="gpt-5.5"
+          vendorKey="codex"
+          effort="high"
+          onModelChange={vi.fn()}
+          onEffortChange={vi.fn()}
+          currentProviderId="xd"
+          onProviderChange={onProviderChange}
+          unifiedPanel
+          selectedFavoriteUid={remembered ? uid : null}
+          preferenceStore={{ ...preferences, favorites: { ...preferences.favorites, items: delivered ? [favorite] : [] } }}
+        />
+      );
+    }
+    const view = render(<LateFavorites remembered={before !== 'pick'} delivered={false} />);
+    const list = await screen.findByRole('listbox');
+    // The opening alignment lands on the model row while no favorite is known yet.
+    await waitFor(() => expect(list.scrollTop).toBeGreaterThan(0));
+    const opened = list.scrollTop;
+    if (before === 'scroll') {
+      fireEvent.scroll(list); // the event of the alignment's own scroll
+      list.scrollTop = 5;
+      fireEvent.scroll(list); // the user's scroll
+    }
+    if (before === 'pick') {
+      // The pick's anchor lands one frame before the favorite resolves.
+      view.rerender(<LateFavorites remembered delivered={false} />);
+      await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)); });
+    }
+    view.rerender(<LateFavorites remembered delivered />);
+    const picked = list.querySelector<HTMLElement>(`[data-unified-anchor="fav::${uid}"]`)!;
+    expect(picked.getAttribute('data-model-selected')).toBe('true');
+    if (before === 'nothing') {
+      await waitFor(() => expect(isInModelListView(picked)).toBe(true));
+    } else {
+      await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)); });
+      expect(list.scrollTop).toBe(before === 'scroll' ? 5 : opened);
+    }
+  });
+
+  /**
+   * Test value
+   * - Production entry and observable result: the real ModelSelectorContent in quick-config mode; one click
+   *   on the running model's own row reports a model pick with no favorite anchor.
+   * - Rule: model-selector-unified.md §1.5 (picking the model's own row puts the mark on it).
+   * - Coverage gap: the quick-config no-op for the running row was only exercised with no remembered favorite.
+   * - Minimal failing input: a remembered favorite whose effort no longer matches the task, then one click on
+   *   the running model row; the click was dropped, so the stale favorite stayed remembered.
+   * - Tier: unit (jsdom).
+   */
+  it('forgets a stale favorite when the running model row is clicked once in quick config', async () => {
+    const uid = addModelFavorite({ providerId: 'xd', modelId: 'gpt-5.5', agent: 'codex', effort: 'low' });
+    const onUnifiedSelect = vi.fn(() => true);
+    renderPanel({
+      vendorKey: 'codex', modelId: 'gpt-5.5', currentProviderId: 'xd', effort: 'high',
+      selectedFavoriteUid: uid, quickConfig: {}, onUnifiedSelect,
+    });
+    const row = screen.getByRole('listbox').querySelector<HTMLElement>('[data-unified-anchor="model::xd::gpt-5.5"]')!;
+    expect(row.getAttribute('data-model-selected')).toBe('true');
+    await act(async () => { fireEvent.click(row, { detail: 1 }); });
+    expect(onUnifiedSelect).toHaveBeenCalledWith(
+      expect.objectContaining({ providerId: 'xd', modelId: 'gpt-5.5', favoriteUid: null }),
+    );
+  });
 });
+
+/** jsdom has no layout: a 200px-tall model list whose rows stack 100px apart in DOM order. */
+const MODEL_LIST_VIEWPORT = 200;
+
+function stubModelListGeometry(): void {
+  const scrollTops = new WeakMap<Element, number>();
+  const rect = (top: number, height: number) =>
+    ({ top, bottom: top + height, left: 0, right: 320, width: 320, height, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  const spies = [
+    vi.spyOn(Element.prototype, 'scrollTop', 'get').mockImplementation(function (this: Element) {
+      return scrollTops.get(this) ?? 0;
+    }),
+    vi.spyOn(Element.prototype, 'scrollTop', 'set').mockImplementation(function (this: Element, value: number) {
+      scrollTops.set(this, value);
+    }),
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+      return this.getAttribute('role') === 'listbox' ? MODEL_LIST_VIEWPORT : 0;
+    }),
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+      return this.getAttribute('role') === 'listbox' ? 100_000 : 0;
+    }),
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const list = this.closest('[role="listbox"]');
+      if (!list || this === list) return rect(0, this === list ? MODEL_LIST_VIEWPORT : 0);
+      if (!this.hasAttribute('data-unified-anchor')) return rect(0, 0);
+      const index = [...list.querySelectorAll('[data-unified-anchor]')].indexOf(this);
+      return rect(index * 100 - list.scrollTop, 60);
+    }),
+  ];
+  onTestFinished(() => spies.forEach((spy) => spy.mockRestore()));
+}
+
+function isInModelListView(row: HTMLElement): boolean {
+  const { top, bottom } = row.getBoundingClientRect();
+  return top >= 0 && bottom <= MODEL_LIST_VIEWPORT;
+}
 
 /**
  * 2026-08-13 沙盒实测回归锁 —— 五个 bug 里与 DOM 契约有关的四个。
@@ -4601,7 +4788,9 @@ describe('统一选择器 · 旧偏好与配置变更回归', () => {
     });
     const selected = () =>
       screen.getByRole('listbox').querySelector('[data-model-selected="true"]');
-    expect(selected()?.getAttribute('data-unified-anchor')).toBe('model::xd::gpt-5.5');
+    // The task runs this favorite's exact copy, so the favorite carries the mark; once the
+    // favorite changes elsewhere, the mark returns to the model row with the actual config.
+    expect(selected()?.getAttribute('data-unified-anchor')).toBe(`fav::${uid}`);
     await act(async () => {
       updateModelFavorite(uid, { fast: true });
     });

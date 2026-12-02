@@ -742,6 +742,10 @@ function UnifiedModelPanelContent({
   const suppressScrollDismissRef = useRef(false);
   const previousSelectionRef = useRef<string | null>(null);
   const previousViewRef = useRef<string | null>(null);
+  // The remembered favorite as of the last alignment pass, and whether the user has scrolled,
+  // moved through the list, or picked a row since the current view was aligned.
+  const previousMarkedFavoriteRef = useRef<string | null>(null);
+  const userActedInViewRef = useRef(false);
 
   // 谓词走 ref:它们每次 render 都是新闭包,直接进依赖会让 hover(改 flyAnchor state)
   // 也重建整张联合列表。重算时机由 sourceVersion / providers / agentsKey / scope 决定。
@@ -1271,9 +1275,12 @@ function UnifiedModelPanelContent({
   // 切换事务 in-flight 时面板会 interactionDisabled 置灰,但浮层不能收 —— 收了就是
   // 「改思维闪关菜单」(Chris 2026-08-20):改档走 performAgentSwitch → disabled → 浮层没了。
 
+  // The mark follows the row the user picked: while the task runs a favorite's exact copy
+  // (activeFavoriteUid already checks the full config), that favorite row is the selected row
+  // and the opening scroll targets it; the model's own row stays unmarked so only one row is.
   const isSelectedRow = useCallback(
     (anchor: UnifiedAnchor, entry: UnifiedModelEntry): boolean => {
-      if (anchor.kind === 'fav') return false;
+      if (anchor.kind === 'fav') return anchor.uid === activeFavoriteUid;
       // 最近行 = 配置副本:选中态按**整份配置**核对(同模型不同档位各占一行,不能都打上
       // 选中底色)。与收藏锚点同一条判据,只是没有 uid、以副本身份为锚点。
       if (anchor.kind === 'recent') {
@@ -1293,6 +1300,7 @@ function UnifiedModelPanelContent({
           })
         );
       }
+      if (activeFavoriteUid !== null) return false;
       // 会话 / 草稿存的是 wire id;按「行 id 或任一引擎 wire id 命中」解析(合并行契约)。
       return (
         entryMatchesModelId(entry, selected.modelId) &&
@@ -1300,6 +1308,7 @@ function UnifiedModelPanelContent({
       );
     },
     [
+      activeFavoriteUid,
       agentFastModeCapable,
       fastMode,
       liveEngineAgent,
@@ -1622,10 +1631,14 @@ function UnifiedModelPanelContent({
     listRef,
     flyAnchor,
     isRowDisabled: rowIsDisabled,
-    onNavigate: () => { needsEnsureVisibleRef.current = false; },
+    onNavigate: () => {
+      needsEnsureVisibleRef.current = false;
+      userActedInViewRef.current = true;
+    },
   });
 
-  // 打开或切视图时，把模型本体的当前行对齐到可视高度 35% 处；收藏可以滚出顶部。
+  // Opening or switching views aligns the marked row (the picked favorite, otherwise the
+  // model's own row) at 35% of the visible height; rows above it may scroll out of the top.
   // 触发面不变:选中项自身变化(用户刚点了一行)不做任何对齐,否则点完列表会当场跳位;
   // **只有视图本身变化**(rail 切换 / 搜索词变化 / 首次打开)才对齐 —— 数据刷新
   // (目录轮询 / 收藏增删)不夺走用户的滚动位置(2026-08-13 实测:浏览到列表深处时,
@@ -1645,20 +1658,18 @@ function UnifiedModelPanelContent({
     if (el.clientHeight < 1) return; // 还没有真实布局,等下一次尺寸回调。
     let rowTop: number;
     let rowBottom: number;
-    if (windowEnabled) {
-      const selectedIndex = modelWindow.items.findIndex((item) => item.row && isSelectedRow(item.row.anchor, item.row.entry));
+    const selectedIndex = windowEnabled
+      ? modelWindow.items.findIndex((item) => item.row && isSelectedRow(item.row.anchor, item.row.entry))
+      : -1;
+    if (selectedIndex >= 0) {
       const geometry = modelWindow.virtualizer.measurementsCache[selectedIndex];
-      if (!geometry) {
-        if (selectedIndex < 0) {
-          el.scrollTop = 0;
-          needsEnsureVisibleRef.current = false;
-        }
-        return;
-      }
+      if (!geometry) return;
       const item = modelWindow.items[selectedIndex];
       rowTop = geometry.start + (item?.row && item.rowIndex > 0 ? 4 : 0);
       rowBottom = geometry.end;
     } else {
+      // Rows outside the window are plain DOM: every row of an unwindowed list, and the
+      // favorites a windowed list draws in its prefix above the virtual rows.
       const row = el.querySelector<HTMLElement>('[data-model-selected="true"]');
       if (!row) {
         el.scrollTop = 0;
@@ -1727,18 +1738,29 @@ function UnifiedModelPanelContent({
       previousSelectionRef.current = selectionKey;
       const previousView = previousViewRef.current;
       previousViewRef.current = viewKey;
+      // A remembered favorite can resolve after this view was aligned (remote favorites arrive
+      // after the catalog on a first open). The mark moves to it, so the list follows once,
+      // unless the user has already scrolled, moved through the list, or picked a row: a pick
+      // can land its anchor before its config, and the list must not jump after a click.
+      const favoriteResolved =
+        activeFavoriteUid !== null && activeFavoriteUid !== previousMarkedFavoriteRef.current;
+      previousMarkedFavoriteRef.current = activeFavoriteUid;
       if (previous !== null && previous !== selectionKey) {
         needsEnsureVisibleRef.current = false;
+        userActedInViewRef.current = true;
         flashScrollbar(el);
         return;
       }
-      if (previousView !== null && previousView === viewKey) return;
+      const sameView = previousView !== null && previousView === viewKey;
+      if (sameView && !(favoriteResolved && !userActedInViewRef.current)) return;
+      if (!sameView) userActedInViewRef.current = false;
       needsEnsureVisibleRef.current = true;
       ensureSelectedVisible();
       flashScrollbar(el);
     });
     return () => cancelAnimationFrame(raf);
   }, [
+    activeFavoriteUid,
     ensureSelectedVisible,
     sections,
     viewKey,
@@ -2163,8 +2185,10 @@ function UnifiedModelPanelContent({
     dismiss: boolean,
   ) => {
     // 一笔在途的选择可能马上换走当前模型。这时不能把选回它的点击当作无操作。
+    // A remembered favorite, even one that no longer matches, makes the click a real pick:
+    // choosing the model's own row is how the user drops that favorite from the mark.
     const unchanged = !dismiss && !hasPendingActions() &&
-      row.anchor.kind === 'model' && !favorite && activeFavoriteUid === null && isLiveRow(row.entry, config);
+      row.anchor.kind === 'model' && !favorite && selectedFavoriteUid === null && isLiveRow(row.entry, config);
     const pick = {
       pointerRow,
       result: Promise.resolve(unchanged ? true : selectRow(row.anchor, config, favorite, row.entry, true)),
@@ -2469,6 +2493,7 @@ function UnifiedModelPanelContent({
             }
             // 用户亲手滚动 → 放弃在途的「保证选中行可见」,不跟用户抢滚动条。
             needsEnsureVisibleRef.current = false;
+            userActedInViewRef.current = true;
           }}
         >
           <MenuHighlightLayer />
