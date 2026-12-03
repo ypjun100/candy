@@ -990,6 +990,63 @@ function UnifiedModelPanelContent({
     return withRemoteModelGroupRailItems(withRemotePluginEngineRailItems(
       [...items.slice(0, all + 1), ...inserted, ...items.slice(all + 1)], engineTabs), groupTabs);
   }, [entries, providerOrder, localRailItems, remoteGroups, hasModelGroupsView, pluginEngineTabsKey, deviceModelGroupTabsKey, foldedProviderIds]);
+
+  const resolveStoredEntryWithAlias = useCallback(
+    (providerId: string, modelId: string) => {
+      // 与列表同一个次序(buildUnifiedListSections)：成员已并进合并的供应商时，存下的记录落在合并后的那一行。
+      const alias = resolveStoredProviderAlias?.(providerId, modelId);
+      const aliased = alias ? resolveStoredModelEntry(resolvableEntries, alias.providerId, alias.modelId) : null;
+      return aliased ?? resolveStoredModelEntry(resolvableEntries, providerId, modelId);
+    },
+    [resolvableEntries, resolveStoredProviderAlias],
+  );
+
+  // 收藏编辑与任务配置分开持久化；选中标记必须核对完整组合，不能只认历史 uid。
+  // selected / liveEngineAgent / effort / fast 必须描述同一份实际配置。
+  const activeFavoriteUid = useMemo(() => {
+    const item = favorites.find((favorite) => favorite.uid === selectedFavoriteUid);
+    if (!item) return null;
+    const entry = resolveStoredEntryWithAlias(item.providerId, item.modelId);
+    if (!entry) return null;
+    // A favorite saved on a member of a merged provider is listed on the merged row, while the task records the
+    // member it runs on: resolve the selection through the same alias so that run still counts as this favorite.
+    const selectedOnEntry =
+      selected.providerId !== null &&
+      selected.providerId !== entry.providerId &&
+      resolveStoredEntryWithAlias(selected.providerId, selected.modelId) === entry;
+    return favoriteMatchesSelection({
+      entry,
+      item,
+      selected: selectedOnEntry ? { providerId: entry.providerId, modelId: selected.modelId } : selected,
+      agent: liveEngineAgent,
+      effort: selectedEffort,
+      fast: fastMode,
+      agentFastModeCapable,
+    })
+      ? item.uid
+      : null;
+  }, [
+    resolveStoredEntryWithAlias,
+    favorites,
+    selectedFavoriteUid,
+    selected.providerId,
+    selected.modelId,
+    liveEngineAgent,
+    selectedEffort,
+    fastMode,
+    agentFastModeCapable,
+  ]);
+
+  // A picked favorite still in effect opens the panel on All, which lists every favorite at the top
+  // (2026-12-03 user decision, over opening on the selection's own source). It is decided once per
+  // opening: a favorite that resolves later moves the view only while the user has not acted in it,
+  // and editing the running config afterwards does not move it back. A rail the user picks wins.
+  const [favoriteOpensAll, setFavoriteOpensAll] = useState(() => activeFavoriteUid !== null);
+  useLayoutEffect(() => {
+    if (favoriteOpensAll || activeFavoriteUid === null) return;
+    if (railTouchedRef.current || userActedInViewRef.current) return;
+    setFavoriteOpensAll(true);
+  }, [activeFavoriteUid, favoriteOpensAll]);
   // rail 上的筛选目标消失(供应商断开 / 收藏清空)时回落「全部」,避免停在空视图。
   const railListed = rail.kind === 'all' || railItems.some((item) => railItemKey(item) === railItemKey(rail));
   useEffect(() => {
@@ -1006,7 +1063,8 @@ function UnifiedModelPanelContent({
         : null,
     [remoteActiveDeviceId, remoteActiveProviderId],
   );
-  const effectiveRail = remoteRail ?? (query.trim() || !railListed ? RAIL_ALL : rail);
+  const effectiveRail =
+    remoteRail ?? (query.trim() || !railListed || (favoriteOpensAll && !railTouchedRef.current) ? RAIL_ALL : rail);
   // 切到另一台电脑的途中(或读取失败)列表数据还不是那台的目录:列表区只显示状态,不出行。
   const remoteListPending = remoteRail !== null && !remoteSources?.ready;
   // 「全部」那一格的上方页签(2026-12-01 用户裁决)：全部、最近使用、收藏。搜索时不分(跨所有模型)。
@@ -1081,46 +1139,6 @@ function UnifiedModelPanelContent({
       (liveEngineAgent == null || liveEngineAgent === config.agent),
     [liveEngineAgent, selected.modelId, selected.providerId],
   );
-
-  const resolveStoredEntryWithAlias = useCallback(
-    (providerId: string, modelId: string) => {
-      // 与列表同一个次序(buildUnifiedListSections)：成员已并进合并的供应商时，存下的记录落在合并后的那一行。
-      const alias = resolveStoredProviderAlias?.(providerId, modelId);
-      const aliased = alias ? resolveStoredModelEntry(resolvableEntries, alias.providerId, alias.modelId) : null;
-      return aliased ?? resolveStoredModelEntry(resolvableEntries, providerId, modelId);
-    },
-    [resolvableEntries, resolveStoredProviderAlias],
-  );
-
-  // 收藏编辑与任务配置分开持久化；选中标记必须核对完整组合，不能只认历史 uid。
-  // selected / liveEngineAgent / effort / fast 必须描述同一份实际配置。
-  const activeFavoriteUid = useMemo(() => {
-    const item = favorites.find((favorite) => favorite.uid === selectedFavoriteUid);
-    if (!item) return null;
-    const entry = resolveStoredEntryWithAlias(item.providerId, item.modelId);
-    return entry &&
-      favoriteMatchesSelection({
-        entry,
-        item,
-        selected,
-        agent: liveEngineAgent,
-        effort: selectedEffort,
-        fast: fastMode,
-        agentFastModeCapable,
-      })
-      ? item.uid
-      : null;
-  }, [
-    resolveStoredEntryWithAlias,
-    favorites,
-    selectedFavoriteUid,
-    selected.providerId,
-    selected.modelId,
-    liveEngineAgent,
-    selectedEffort,
-    fastMode,
-    agentFastModeCapable,
-  ]);
 
   // ★ 引擎那一半(engineOverride / pinnedEngine / forceEngine 的合成与 isSelectedModelRow
   // 判据)在下方 effectiveEngineOf 里有一份**同构副本**(供 sections 过滤,避免把深度 / Fast
