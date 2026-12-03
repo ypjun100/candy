@@ -4014,21 +4014,22 @@ describe('统一面板 · 新会话选中直通', () => {
 
   /**
    * Test value
-   * - Production entry and observable result: the real ModelSelectorContent opening the unified panel on the
-   *   running model's source; the favorite row the user picked carries the mark there, and switching to All
-   *   scrolls the list so that row is on screen.
-   * - Rule: model-selector-unified.md §1.5 (a picked favorite carries the selection) and §1.6 (opening or
-   *   switching views aligns the marked row).
+   * - Production entry and observable result: the real ModelSelectorContent opening the unified panel while
+   *   the task runs a picked favorite; the panel opens on All, scrolled so that favorite row is on screen, and
+   *   only that row carries the mark.
+   * - Rule: model-selector-unified.md §1.5 (a picked favorite carries the selection) and §1.6 (a picked
+   *   favorite opens All, 2026-12-03; opening alignment follows the marked row).
    * - Coverage gap: opening alignment only had pure-function cases (computeSelectedRowScrollTop); no case
    *   opened the panel on a picked favorite, and a windowed All view draws favorites above its virtual rows.
-   * - Minimal failing input: four favorites with the picked one below the first screen of All; the old rule
-   *   aligned the model row further down, and a windowed list reset to the top.
+   * - Minimal failing input: four favorites with the picked one below the first screen of All; the panel
+   *   opened on the model's own source, the old rule aligned the model row further down, and a windowed
+   *   list reset to the top.
    * - Tier: unit (jsdom, real component; layout geometry is stubbed because jsdom has none).
    */
   it.each([
     { layout: 'every row rendered', fillerModels: 0 },
     { layout: 'windowed list with favorites drawn above it', fillerModels: 100 },
-  ])('marks the picked favorite on reopen and aligns it in All ($layout)', async ({ fillerModels }) => {
+  ])('reopens on All scrolled to the picked favorite row ($layout)', async ({ fillerModels }) => {
     addModelFavorite({ providerId: 'openai', modelId: 'gpt-5.6', agent: 'codex' });
     addModelFavorite({ providerId: 'openai', modelId: 'gpt-5.6', agent: 'codex', effort: 'low' });
     addModelFavorite({ providerId: 'xd', modelId: 'gpt-5.5', agent: 'codex', effort: 'low' });
@@ -4072,13 +4073,9 @@ describe('统一面板 · 新会话选中直通', () => {
     const list = await screen.findByRole('listbox');
     const marked = (anchor: string) =>
       list.querySelector<HTMLElement>(`[data-unified-anchor="${anchor}"]`)?.getAttribute('data-model-selected') === 'true';
-    // The panel opens on the running model's source (a large catalog mounts once the panel has painted);
-    // that view lists the picked favorite too, and only it carries the mark.
+    // All lists every favorite above the catalog (a large catalog mounts once the panel has painted).
     await waitFor(() => expect(marked(`fav::${pickedUid}`)).toBe(true));
-    expect(marked('model::xd::gpt-5.5')).toBe(false);
-    // All lists every favorite above the catalog; switching to it aligns the picked one.
-    await act(async () => { fireEvent.click(document.querySelector('[data-rail-item="all"]')!); });
-    await waitFor(() => expect(marked(`fav::${pickedUid}`)).toBe(true));
+    expect(document.querySelector('[data-rail-item="all"]')?.getAttribute('aria-pressed')).toBe('true');
     const picked = list.querySelector<HTMLElement>(`[data-unified-anchor="fav::${pickedUid}"]`)!;
     await waitFor(() => expect(isInModelListView(picked)).toBe(true));
     expect(marked('model::xd::gpt-5.5')).toBe(false);
@@ -4152,6 +4149,157 @@ describe('统一面板 · 新会话选中直通', () => {
       expect(scroller.scrollTop).toBe(before === 'scroll' ? 5 : opened);
     }
   });
+
+  /**
+   * Test value
+   * - Production entry and observable result: the real ModelSelectorContent with favorites that arrive after
+   *   the catalog, as remote favorites do on a first open; which view the panel shows once the remembered
+   *   favorite resolves.
+   * - Rule: model-selector-unified.md §1.6 (a picked favorite opens All; a view the user has acted in is
+   *   not taken away).
+   * - Coverage gap: the reopen cases above have their favorites before the panel picks its view.
+   * - Minimal failing input: the remembered favorite resolves one render after the panel opened on the
+   *   model's own source; the panel stayed there instead of showing All. A scroll before it resolves keeps
+   *   the view.
+   * - Tier: unit (jsdom, real component).
+   */
+  it.each([{ before: 'nothing' }, { before: 'scroll' }] as const)(
+    'moves to All when a remembered favorite resolves after opening (user did $before first)',
+    async ({ before }) => {
+      const uid = addModelFavorite({ providerId: 'xd', modelId: 'gpt-5.5', agent: 'codex' });
+      const favorite = listModelFavorites().find((item) => item.uid === uid)!;
+      stubModelListGeometry();
+      function LateFavorites({ delivered }: { delivered: boolean }) {
+        const preferences = useTransientModelPickerPreferences();
+        return (
+          <ModelSelectorContent
+            purpose="chat"
+            remoteAgent={undefined}
+            modelId="gpt-5.5"
+            vendorKey="codex"
+            effort="high"
+            onModelChange={vi.fn()}
+            onEffortChange={vi.fn()}
+            currentProviderId="xd"
+            onProviderChange={onProviderChange}
+            unifiedPanel
+            selectedFavoriteUid={uid}
+            preferenceStore={{ ...preferences, favorites: { ...preferences.favorites, items: delivered ? [favorite] : [] } }}
+          />
+        );
+      }
+      const view = render(<LateFavorites delivered={false} />);
+      await screen.findByRole('listbox');
+      const pressed = () => document.querySelector('[data-rail-item][aria-pressed="true"]')?.getAttribute('data-rail-item');
+      expect(pressed()).toBe('provider:xd');
+      if (before === 'scroll') fireEvent.scroll(document.querySelector('[data-model-list-scroll]')!);
+      view.rerender(<LateFavorites delivered />);
+      await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)); });
+      expect(pressed()).toBe(before === 'nothing' ? 'all' : 'provider:xd');
+      const picked = screen.getByRole('listbox').querySelector<HTMLElement>(`[data-unified-anchor="fav::${uid}"]`)!;
+      expect(picked.getAttribute('data-model-selected')).toBe('true');
+    },
+  );
+
+  /**
+   * Test value
+   * - Production entry and observable result: the real ModelSelectorContent opened on All for a picked
+   *   favorite; the view after the running effort changes while the panel stays open.
+   * - Rule: model-selector-unified.md §1.6 (a picked favorite opens All; the view is chosen once per opening).
+   * - Coverage gap: the cases above only open the panel; none edits the running config afterwards.
+   * - Minimal failing input: the effort changes so the favorite no longer matches; the view jumped back to
+   *   the model's own source while the user was adjusting it.
+   * - Tier: unit (jsdom, real component).
+   */
+  it('keeps All after the running config stops matching the picked favorite', () => {
+    const uid = addModelFavorite({ providerId: 'xd', modelId: 'gpt-5.5', agent: 'codex' });
+    const props = {
+      vendorKey: 'codex' as const, currentProviderId: 'xd', modelId: 'gpt-5.5', selectedFavoriteUid: uid,
+    };
+    const view = renderPanel({ ...props, effort: 'high' }, { keepInitialRail: true });
+    const pressed = () => document.querySelector('[data-rail-item][aria-pressed="true"]')?.getAttribute('data-rail-item');
+    const favoriteMarked = () =>
+      screen.getByRole('listbox').querySelector(`[data-unified-anchor="fav::${uid}"]`)?.getAttribute('data-model-selected');
+    expect(favoriteMarked()).toBe('true');
+    expect(pressed()).toBe('all');
+    view.rerender(
+      <ModelSelectorContent
+        purpose="chat"
+        remoteAgent={undefined}
+        onModelChange={vi.fn()}
+        onEffortChange={vi.fn()}
+        onProviderChange={onProviderChange}
+        onFastModeChange={vi.fn()}
+        {...props}
+        effort="low"
+      />,
+    );
+    expect(favoriteMarked()).not.toBe('true');
+    expect(pressed()).toBe('all');
+  });
+
+  /**
+   * Test value
+   * - Production entry and observable result: the real ModelSelectorContent with an OpenAI subscription account
+   *   merged with OpenAI into one provider route; a favorite saved on that account is listed on the merged row,
+   *   and the task runs on the account alone or through the route. The panel opens on All with that favorite
+   *   as the only marked row.
+   * - Rule: model-selector-unified.md §1.5 (a picked favorite carries the selection, merged providers
+   *   included) and §1.6 (a picked favorite opens All).
+   * - Coverage gap: every favorite case above runs on the provider the favorite was saved on.
+   * - Minimal failing input: after the favorite was picked the task recorded the account alone; the panel
+   *   opened on the account's own tab, which does not list the favorite, and marked its model row.
+   * - Tier: unit (jsdom, real component).
+   */
+  it.each([{ route: false }, { route: true }])(
+    'marks a merged provider favorite on reopen (task bound to the route: $route)',
+    async ({ route }) => {
+      const original = providersRef.providers;
+      const openai = (original as ProviderView[]).find((provider) => provider.id === 'openai')!;
+      providersRef.providers = [...(original as ProviderView[]), { ...openai, id: 'openai-sub-x' }] as never;
+      const config = {
+        ...MODEL_GROUPS_DEFAULTS,
+        routes: [{
+          id: 'src:gpt-5.6', name: 'GPT-5.6', strategy: 'expiring' as const,
+          parent: { id: 'auto:openai', name: 'OpenAI' },
+          candidates: [
+            { agentKind: 'codex' as const, providerId: 'openai', model: 'gpt-5.6' },
+            { agentKind: 'codex' as const, providerId: 'openai-sub-x', model: 'gpt-5.6' },
+          ],
+        }],
+        sourceRoutes: [{
+          id: 'auto:openai', name: 'OpenAI', strategy: 'expiring' as const, auto: true as const,
+          sources: [{ providerId: 'openai' }, { providerId: 'openai-sub-x' }],
+        }],
+      };
+      try {
+        window.electronAPI.modelGroups = { get: async () => config } as typeof window.electronAPI.modelGroups;
+        await act(async () => { await refreshModelGroups(); });
+        const uid = addModelFavorite({ providerId: 'openai-sub-x', modelId: 'gpt-5.6', agent: 'codex' });
+        const selection = { type: 'route' as const, id: 'src:gpt-5.6' };
+        renderPanel({
+          vendorKey: 'codex', currentProviderId: 'openai-sub-x', modelId: 'gpt-5.6', effort: 'medium',
+          selectedFavoriteUid: uid,
+          modelGroups: {
+            config,
+            active: route ? selection : null,
+            ...(route ? { managedMeta: { selection, routeName: 'OpenAI', isSourceRoute: true, autoSwitch: true } } : {}),
+            onSelect: vi.fn(),
+            onPickMerged: vi.fn(),
+          },
+        }, { keepInitialRail: true });
+        const marked = () => [...screen.getByRole('listbox').querySelectorAll('[data-model-selected="true"]')]
+          .map((row) => row.getAttribute('data-unified-anchor'));
+        await waitFor(() => expect(marked()).toEqual([`fav::${uid}`]));
+        expect(document.querySelector('[data-rail-item="all"]')?.getAttribute('aria-pressed')).toBe('true');
+      } finally {
+        providersRef.providers = original;
+        cleanup();
+        window.electronAPI.modelGroups = { get: async () => MODEL_GROUPS_DEFAULTS } as typeof window.electronAPI.modelGroups;
+        await act(async () => { await refreshModelGroups(); });
+      }
+    },
+  );
 });
 
 /** jsdom has no layout: a 200px-tall model list scroller whose rows stack 100px apart in DOM order. */

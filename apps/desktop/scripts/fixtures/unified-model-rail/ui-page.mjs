@@ -17,7 +17,7 @@ export default {
     'cindy-personal': { about: 'Personal Cindy AI source identity in the real model selector' },
     'cindy-xd': { about: 'XD Cindy AI source identity beside the unchanged Auto model' },
     'cindy-organization': { about: 'Long organization name in the real provider rail' },
-    'favorite-picked': { about: 'Reopened after picking a favorite: that favorite row carries the mark, and All scrolls it into view, not the same model under its provider' },
+    'favorite-picked': { about: 'Reopened after picking a favorite: the picker opens on All scrolled to that favorite row, which carries the mark, not the same model under its provider' },
     'cindy-brands': { about: 'Cindy AI with its real model list: the list is split by maker with a row of pills on top' },
   },
   async check(page, ui) {
@@ -137,16 +137,9 @@ export default {
       return;
     }
     if (ui.case === 'favorite-picked') {
-      const markedRows = page.locator('[role="listbox"] [data-model-selected="true"]');
-      // The picker opens on the running model's source, which lists the picked favorite too.
-      await markedRows.first().waitFor();
-      if (await markedRows.count() !== 1) throw new Error(`Expected one marked row on open, got ${await markedRows.count()}`);
-      if (!(await markedRows.first().getAttribute('data-unified-anchor'))?.startsWith('fav::')) {
-        throw new Error('The picked favorite does not carry the mark on open');
-      }
-      // All lists every favorite above the catalog. Both sides of --compare settle on their marked
-      // row inside the list scroller before the capture; only then check the mark is the favorite alone.
-      await page.locator('[data-rail-item="all"]').click();
+      // A picked favorite opens the picker on All, which lists every favorite above the catalog.
+      // Both sides of --compare settle on their marked row inside the list scroller before the
+      // capture; only then check the view and that the mark is the favorite alone.
       await page.waitForFunction(() => {
         const scroller = document.querySelector('[data-model-list-scroll]');
         const marked = scroller?.querySelector('[role="listbox"] [data-model-selected="true"]');
@@ -156,6 +149,9 @@ export default {
         return row.top >= outer.top - 0.5 && row.bottom <= outer.bottom + 0.5;
       });
       await ui.capture('favorite-picked');
+      if (await page.locator('[data-rail-item="all"]').getAttribute('aria-pressed') !== 'true') {
+        throw new Error('The picker did not open on All for the picked favorite');
+      }
       const favorites = page.getByRole('group', { name: await ui.t('newChat.modelSelector.unified.favoritesGroup'), exact: true });
       const picked = favorites.getByRole('option').filter({ hasText: 'Opus 5' });
       const marked = await page.locator('[role="listbox"] [data-model-selected="true"]').count();
