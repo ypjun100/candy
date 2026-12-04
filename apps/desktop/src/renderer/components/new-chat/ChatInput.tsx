@@ -2543,7 +2543,10 @@ export function ChatInput({
           // (ghost-cmd-pill 的 padding/border)会超出 22px 行盒 1~3px,padding
           // 把裁剪边界外扩 3px 兜住绘制,负 margin 抵消占位——文字位置与输入框
           // 高度零变化(同右侧 -mr/pr 破出惯例)。max-h 同步 +6 保持可视行数不变。
-          'w-full min-h-[22px] max-h-[186px] overflow-y-auto py-[3px] -my-[3px] pr-[11px]',
+          // 可视文字区 360px ≈ 16 行(原 180px ≈ 8 行的 2 倍,用户要求 2026-12-04);
+          // 50vh 兜底:矮窗口(独立会话窗口最矮 420px)里输入框最多占半屏,给对话留空间。
+          // 外层内容卡片的 max-h 同步加了 180px,改这里时一起改。
+          'w-full min-h-[22px] max-h-[min(366px,50vh)] overflow-y-auto py-[3px] -my-[3px] pr-[11px]',
           // tabular-nums:等宽数字。系统字体默认数字是比例宽度("1" 比 "2" 窄),
           // 多行列表 "1. / 2. / 3." 的点和正文会逐行漂移;等宽数字让前缀宽度
           // 一致、列表自然对齐。ComposerListIndentDecoration 会额外为整条列表
@@ -9709,7 +9712,8 @@ export function ChatInput({
             framed={!showFusedWrapper}
             className={cn(
               COMPOSER_CONTENT_CLASS,
-              'max-h-[300px]',
+              // 随编辑区上限(.ProseMirror 的 max-h)同步加高 180px,附件条、工具栏等编辑区之外的余量不变。
+              'max-h-[480px]',
               // 新建对话框内容列变宽后适当加高编辑区,让整框比例更舒展(用户改稿 2026-07-22)。
               isCreateAgentVariant && 'min-h-[140px]',
             )}
