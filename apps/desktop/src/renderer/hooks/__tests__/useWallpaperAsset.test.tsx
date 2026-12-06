@@ -43,6 +43,28 @@ afterEach(() => {
 });
 
 describe('on-demand wallpaper assets', () => {
+  // Unit: one selected Peach Rose scene exercises the still and motion paths.
+  // The existing CDN cases cannot catch a request that still returns the old art.
+  it.each([
+    ['image', 'webp'],
+    ['video', 'mp4'],
+  ] as const)(
+    'resolves bundled %s without downloading and keeps the source available for transitions',
+    (kind, extension) => {
+      const { result, rerender } = renderHook(
+        ({ enabled }) => useWallpaperAsset('cindy-whisper', kind, enabled),
+        { initialProps: { enabled: true } },
+      );
+      const url = result.current.url;
+      expect(url?.endsWith(`/cindy-whisper.${extension}`)).toBe(true);
+      expect(result.current.loading).toBe(false);
+      expect(image).not.toHaveBeenCalled();
+      expect(video).not.toHaveBeenCalled();
+      rerender({ enabled: false });
+      expect(result.current.url).toBe(url);
+    },
+  );
+
   // Regression: A -> B -> A used to discard A's ready original and briefly
   // expose its thumbnail and loading feedback again, even with a warm cache.
   it('returns an already decoded original immediately when switching back', async () => {

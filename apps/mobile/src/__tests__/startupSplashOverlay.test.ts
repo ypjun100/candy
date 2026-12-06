@@ -60,10 +60,9 @@ describe("startup splash overlay", () => {
     expect(overlay).toContain("handoffContext?.state.reducedMotion");
   });
 
-  it("keeps iOS unchanged while Android uses a theme-independent brand anchor", () => {
-    // ios/android 目录是 prebuild 产物(gitignored),app.json 是原生启动页的权威来源。
-    // iOS 保留旧的红底无图配置;Android light/night 使用同一品牌红与同源 hero,
-    // 不在原生 starting window 阶段猜测 JS 才能读取的「是否首启」状态。
+  it("keeps the native splash background consistent and Android artwork theme-independent", () => {
+    // iOS displays the solid backdrop. Android uses the same backdrop and hero
+    // in light and dark mode before JavaScript can read the launch state.
     const appConfig = JSON.parse(read("app.json")) as {
       expo: { plugins: (string | [string, Record<string, unknown>])[] };
     };
@@ -102,19 +101,19 @@ describe("startup splash overlay", () => {
       },
     });
 
-    // Android 12 无 icon background 的安全圆直径是 192dp。prebuild 后对 288dp
-    // splashscreen_logo 做 alpha 像素扫描,这份 hero 在 imageWidth=128 时的最远不透明
-    // 像素半径为 53.6dp(<96dp)。锁住资产字节,后续换图必须重新做安全圆验证并更新契约。
+    // Android 12 has a 96dp safe radius without an icon background. At
+    // imageWidth=128 the Peach Rose artwork stays within 60.4dp from center.
+    // Pin the verified assets to catch artwork swaps that could reintroduce cropping.
     const heroSha256 = (file: string) =>
       createHash("sha256")
         .update(readFileSync(resolve(process.cwd(), file)))
         .digest("hex");
     expect(heroSha256("assets/login/login-hero@2x.png")).toBe(
-      "4e0ce24b482ac28e1160ded2166a29a0054f497c5f63a21b7211805e9aa3ff01",
+      "aed60df9e6c3552d2ca33b8f9ea6ee246b0852393c90922c63334f6e488caa9d",
     );
     // JS bridge 的无倍率 require 在高密度设备会选 @3x，亦需锁住同构资产。
     expect(heroSha256("assets/login/login-hero@3x.png")).toBe(
-      "d3cb03089d71e8f6cb6402ebce78009e5a72555380f81eaf932b74d96be0e8da",
+      "ca6292c37be217190cfe1eb0637ef5d1276f8b89719b6ef93ae9cb66ff792176",
     );
   });
 
