@@ -6,7 +6,7 @@
  * usage again. It holds the overview only while the island is switched on.
  */
 
-import { CINDY_MARK_PATH, CINDY_MARK_TRANSFORM } from '@cindy/model-providers/branding';
+import { CINDY_MARK_PATH } from '@cindy/model-providers/branding';
 
 import {
   getAgentIslandQuotaChipWidth,
@@ -19,7 +19,7 @@ import type { QuotaOverviewService } from '../quota-overview/service.js';
 import type { AgentIslandService } from './service.js';
 
 /** The menu bar helper draws the Cindy mark from a sentinel; the island gets the real SVG. */
-const CINDY_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="#000" fill-rule="evenodd" transform="${CINDY_MARK_TRANSFORM}" d="${CINDY_MARK_PATH}"/></svg>`;
+const CINDY_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="#000" fill-rule="evenodd" d="${CINDY_MARK_PATH}"/></svg>`;
 
 /**
  * Sources with a level to show, as the iPhone widgets pick them; pay-as-you-go and unread ones

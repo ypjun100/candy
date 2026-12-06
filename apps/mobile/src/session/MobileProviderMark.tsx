@@ -10,7 +10,7 @@ import { Image } from 'expo-image';
 import { utf8Bytes } from '@cindy/device-link';
 import { StyleSheet, View } from 'react-native';
 import { Text } from '@/components/AppText';
-import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import {
   ANTHROPIC_PROVIDER_PATH,
@@ -24,7 +24,7 @@ import { fontWeight as fontWeightToken, lineHeight, radius, typeScale } from '@/
 import {
   MODEL_SPECTRUM_COLORS,
   PROVIDER_LOGO_PATHS,
-  CINDY_MARK_TRANSFORM, CINDY_MARK_PATH, CINDY_MARK_EARRING_PATH, CINDY_MARK_EARRING_COLOR,
+  CINDY_MARK_PATH,
   CONNECTION_BRANDS, isConnectionBrand, isProviderConnectionImage,
   isProviderLogoKind,
   resolveProviderLogoKind,
@@ -373,10 +373,7 @@ export function MobileModelIconMark({
 
 function CindyArtwork({ fill }: { fill: string }) {
   return <Svg width={GLYPH_SIZE} height={GLYPH_SIZE} viewBox="0 0 24 24">
-    <G transform={CINDY_MARK_TRANSFORM}>
-      <Path d={CINDY_MARK_PATH} fill={fill} />
-      <Path d={CINDY_MARK_EARRING_PATH} fill={CINDY_MARK_EARRING_COLOR} />
-    </G>
+    <Path d={CINDY_MARK_PATH} fill={fill} />
   </Svg>;
 }
 

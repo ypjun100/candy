@@ -5,7 +5,7 @@
     "packages/maker-shared/app-icons/wordmark-light.png": "7b121eb918bb8ceb636a1f6b0b979bdad0420292ec2cf28f3581beec8182c1d3",
     "packages/maker-shared/app-icons/wordmark-dark.png": "e6d19cf7eea916ba6342dc43054595cd12c1b5ee87ae3eb7f0e2a43cb51749ec",
     "packages/maker-shared/app-icons/mark-light.png": "4db60582d7d7f3de14bb99be9daa8a532c8f78717a00dc30f85301688e9c2025",
-    "packages/maker-shared/app-icons/mark-dark.png": "5c1cabc920a4da1e62a92266803ef5dee966f52867c0b1ce0f540caaca5362d7",
+    "packages/maker-shared/app-icons/mark-dark.png": "be8b5e64fcaa308cce4c11e08ff31a703dfe474547073f2fdaae9ee5d5433943",
     "apps/mobile/assets/icon.png": "5c1cabc920a4da1e62a92266803ef5dee966f52867c0b1ce0f540caaca5362d7"
   },
   "outputs": {
@@ -13,12 +13,12 @@
     "apps/desktop/resources/app-icons/wordmark-light.png": "234589697e36013e2ca968114e2b7240bc3fafedecedae1c1d1fb25b3001a01c",
     "apps/desktop/resources/app-icons/wordmark-dark.png": "06ba5a10c76cc12ae6f8ca5d3477b182580a39cb002b80592d27ab916cd872ce",
     "apps/desktop/resources/app-icons/mark-light.png": "976dc9f00e6cc397dda14bc60d611e43f03044aae1f0a9f1e694011eee020677",
-    "apps/desktop/resources/app-icons/mark-dark.png": "544d30f18e43139025aeac5ba0c8a9e14f6d59991ced51769a73892ba40422be",
+    "apps/desktop/resources/app-icons/mark-dark.png": "cafca28e889378ab8ee29120adcba044fdb9ca8e07b952c735a4390d9fb7baaa",
     "apps/mobile/assets/app-icons/cat.png": "a306e2c5ef9d31f5d36db4760af9d77b950e5c3b396f0cd541a4ddef1687ca42",
     "apps/mobile/assets/app-icons/wordmark-light.png": "0e0e615eaef220ef26064c0139b153c82d61ee753a62909f26bdd6f11ad4d482",
     "apps/mobile/assets/app-icons/wordmark-dark.png": "04b590567ac1c141f592dd5d6fdb399992afa7b1eac1f1b75bae6a0e565266b2",
     "apps/mobile/assets/app-icons/mark-light.png": "bf24215e01e0d2da346b5f2097855b057b168b9b5900d41d31024017df41d8cc",
-    "apps/mobile/assets/app-icons/mark-dark.png": "a9fbf0aa12e938d8519eedccc8b9458027f3c06dda20001a713e99f07fe09d8d",
+    "apps/mobile/assets/app-icons/mark-dark.png": "84988b084fde93464a00731ca723f926d1f927cebeb55907913f26070c0f72ef",
     "apps/mobile/assets/app-icons/default.png": "a9fbf0aa12e938d8519eedccc8b9458027f3c06dda20001a713e99f07fe09d8d"
   }
 }
