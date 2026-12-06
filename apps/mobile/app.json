@@ -50,7 +50,7 @@
     "android": {
       "package": "com.xd.cindycn",
       "adaptiveIcon": {
-        "backgroundColor": "#F70121",
+        "backgroundColor": "#10091B",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
@@ -92,16 +92,16 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#DF0C27",
+          "backgroundColor": "#10091B",
           "dark": {
-            "backgroundColor": "#DF0C27"
+            "backgroundColor": "#10091B"
           },
           "android": {
-            "backgroundColor": "#DF0C27",
+            "backgroundColor": "#10091B",
             "image": "./assets/login/login-hero@2x.png",
             "imageWidth": 128,
             "dark": {
-              "backgroundColor": "#DF0C27",
+              "backgroundColor": "#10091B",
               "image": "./assets/login/login-hero@2x.png"
             }
           }

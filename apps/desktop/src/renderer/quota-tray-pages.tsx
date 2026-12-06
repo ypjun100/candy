@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpRight } from 'lucide-react';
 import type { MenubarView, MenubarUsageScopeData } from '../shared/menubarQuota';
-import { CINDY_MARK_PATH, CINDY_MARK_TRANSFORM } from '@cindy/model-providers/branding';
+import { CINDY_MARK_PATH } from '@cindy/model-providers/branding';
 
 export function text(view: MenubarView, key: string, values: Record<string, string | number> = {}): string {
   const n = values.n;
@@ -28,7 +28,7 @@ export function relative(view: MenubarView, time: number | null, now: number, up
 
 export function Logo({ svg }: { svg: string }) {
   const document = svg === 'cindy:mark'
-    ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path transform="${CINDY_MARK_TRANSFORM}" d="${CINDY_MARK_PATH}"/></svg>`
+    ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${CINDY_MARK_PATH}"/></svg>`
     : svg;
   // Image documents cannot execute scripts or navigate the app, unlike inline SVG markup.
   const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(document);

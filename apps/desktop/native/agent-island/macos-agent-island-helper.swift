@@ -586,6 +586,7 @@ struct SpriteMascotConfig {
   let eyeRyMin: CGFloat
   let eyeRyOpen: CGFloat
   let eyeRyClosedAdd: CGFloat
+  var showsEyes = true
 
   static let tarara = SpriteMascotConfig(
     image: AgentIslandAssets.tararaMascotImage.map { Image(nsImage: $0) },
@@ -699,7 +700,6 @@ struct SpriteMascotConfig {
   // diff 得到 bbox 再换算到 16 单位坐标；眼睛/感叹号/完成徽章的颜色直接取自设计给的色板。
   // 眼睛形状(Rx/Ry/闭眼增量)按设计要求复用 tarara，只有位置和颜色按各自素材实测。
 
-  /// 眼睛：深棕 #6B3D32，形状复用 tarara。
   static let cindy = SpriteMascotConfig(
     image: AgentIslandAssets.cindyMascotImage.map { Image(nsImage: $0) },
     fallbackColor: Color(red: 0.251, green: 0.255, blue: 0.322),
@@ -715,7 +715,8 @@ struct SpriteMascotConfig {
     eyeRxClosedAdd: 0.55,
     eyeRyMin: 0.40,
     eyeRyOpen: 0.98,
-    eyeRyClosedAdd: 0.08
+    eyeRyClosedAdd: 0.08,
+    showsEyes: false
   )
 
   /// 眼睛：黄色 #FDCF45，形状复用 tarara(与 chaku 同一套)。
@@ -915,7 +916,9 @@ struct SpriteMascotView: View {
         with: .color(config.fallbackColor)
       )
     }
-    drawEyes(sprite, v: v, dy: dy + eyeYOffset, x: x, scale: eyeScale, opacity: eyeOpacity)
+    if config.showsEyes {
+      drawEyes(sprite, v: v, dy: dy + eyeYOffset, x: x, scale: eyeScale, opacity: eyeOpacity)
+    }
   }
 
   private func drawEyes(

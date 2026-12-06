@@ -101,7 +101,7 @@ export interface ThemeColors {
   sheetActionBorder: string;
   /** Bottom sheet / composer grabber 色 */
   sheetGrabber: string;
-  /** App 内品牌 splash 背景红(仅限 splash,不进入普通 CTA 红名单) */
+  /** Matches the native launch backdrop during the splash handoff. */
   brandSplashBackground: string;
   /** App 内品牌 splash 前景白(logo/script/loading) */
   brandSplashForeground: string;
@@ -465,7 +465,7 @@ export const lightColors: ThemeColors = {
   sheetActionSurface: '#FFFFFC',
   sheetActionBorder: '#CCCCC8',
   sheetGrabber: '#C2C2BE',
-  brandSplashBackground: '#DF0C27',
+  brandSplashBackground: '#10091B',
   brandSplashForeground: '#FFFFFF',
   brandSplashMuted: 'rgba(255, 255, 255, 0.82)',
   betaChannelBadgeBackground: '#DF0C27',
@@ -566,7 +566,7 @@ export const darkColors: ThemeColors = {
   sheetActionSurface: '#262626',
   sheetActionBorder: '#383838',
   sheetGrabber: '#5C5C5C',
-  brandSplashBackground: '#DF0C27',
+  brandSplashBackground: '#10091B',
   brandSplashForeground: '#FFFFFF',
   brandSplashMuted: 'rgba(255, 255, 255, 0.82)',
   betaChannelBadgeBackground: '#DF0C27',

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WallpaperId } from '@/../shared/appearanceSettings';
 import type { DownloadRetryReason } from '@/../shared/downloadProgress';
-import { isCdnWallpaper } from '@/lib/wallpaper';
+import { getBundledWallpaperAsset, isCdnWallpaper } from '@/lib/wallpaper';
 import manifest from '@/../shared/wallpaper-video-manifest.json';
 
 type AssetState = {
@@ -26,7 +26,9 @@ export function useWallpaperAsset(id: WallpaperId, kind: 'image' | 'video', enab
   const videoBytes = entry && 'bytes' in entry && typeof entry.bytes === 'number' ? entry.bytes : 0;
   const total = kind === 'image' ? (entry?.image.bytes ?? 0) : videoBytes;
   const active = enabled && total > 0;
-  const url = readyUrls.current.get(key) ?? (state?.key === key ? state.url : null);
+  // Keep the source available while playback fades out, just like a cached CDN URL.
+  const bundledUrl = getBundledWallpaperAsset(id, kind);
+  const url = bundledUrl ?? readyUrls.current.get(key) ?? (state?.key === key ? state.url : null);
   const failed = active && !url && state?.key === key && state.status === 'failed';
   const bridge = window.electronAPI?.appearanceSettings;
   const canEnsure = Boolean(

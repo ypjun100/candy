@@ -10,31 +10,31 @@ export function supportsAppWallpaper(platform: string) {
 // is cropped for a portrait phone viewport.
 export const wallpaperSources = {
   'cindy-whisper': {
-    focus: 0.67,
+    focus: 0.75,
     image: () => require('../../assets/wallpapers/cindy-whisper.jpg'),
     video: () => require('../../assets/wallpapers/cindy-whisper.mp4'),
     tile: () => require('../../assets/wallpapers/cindy-whisper-tile.jpg'),
   },
   'cindy-night-glance': {
-    focus: 0.32,
+    focus: 0.60,
     image: () => require('../../assets/wallpapers/cindy-night-glance.jpg'),
     video: () => require('../../assets/wallpapers/cindy-night-glance.mp4'),
     tile: () => require('../../assets/wallpapers/cindy-night-glance-tile.jpg'),
   },
   'cindy-scarlet-stroll': {
-    focus: 0.6,
+    focus: 0.60,
     image: () => require('../../assets/wallpapers/cindy-scarlet-stroll.jpg'),
     video: () => require('../../assets/wallpapers/cindy-scarlet-stroll.mp4'),
     tile: () => require('../../assets/wallpapers/cindy-scarlet-stroll-tile.jpg'),
   },
   'cindy-neon': {
-    focus: 0.52,
+    focus: 0.68,
     image: () => require('../../assets/wallpapers/cindy-neon.jpg'),
     video: () => require('../../assets/wallpapers/cindy-neon.mp4'),
     tile: () => require('../../assets/wallpapers/cindy-neon-tile.jpg'),
   },
   'cindy-prism': {
-    focus: 0.59,
+    focus: 0.63,
     image: () => require('../../assets/wallpapers/cindy-prism.jpg'),
     video: () => require('../../assets/wallpapers/cindy-prism.mp4'),
     tile: () => require('../../assets/wallpapers/cindy-prism-tile.jpg'),
