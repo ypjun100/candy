@@ -1387,14 +1387,6 @@ describe('resolveGuestShortcutAction', () => {
     expect(resolveGuestShortcutAction(key('KeyL', { meta: true }), getCombos)).toEqual({
       kind: 'focus-url-bar',
     });
-    expect(resolveGuestShortcutAction(key('ArrowLeft', { alt: true }), getCombos)).toEqual({
-      kind: 'command',
-      command: 'go-back',
-    });
-    expect(resolveGuestShortcutAction(key('ArrowRight', { alt: true }), getCombos)).toEqual({
-      kind: 'command',
-      command: 'go-forward',
-    });
     expect(resolveGuestShortcutAction(key('KeyR', { meta: true }), getCombos)).toEqual({
       kind: 'command',
       command: 'reload',
@@ -1483,6 +1475,21 @@ describe('resolveGuestShortcutAction', () => {
       kind: 'command',
       command: 'right-tab-next',
     });
+  });
+
+  // Regression: on macOS ⌥←/⌥→ move the caret by word, but the guest handler swallowed
+  // them as browser back/forward, so text fields in web pages never moved by word (and
+  // the page could navigate away mid-edit). A null action means installBrowserGuestHandlers
+  // leaves the key to the page; Windows keeps the browser-standard Alt+←/→ navigation.
+  it.each([
+    ['darwin', 'ArrowLeft', null],
+    ['darwin', 'ArrowRight', null],
+    ['win32', 'ArrowLeft', { kind: 'command', command: 'go-back' }],
+    ['win32', 'ArrowRight', { kind: 'command', command: 'go-forward' }],
+  ] as const)('on %s, Alt+%s with default bindings resolves to %o', (platform, code, expected) => {
+    expect(resolveGuestShortcutAction(key(code, { alt: true }), combosFor(platform))).toEqual(
+      expected,
+    );
   });
 
   it('close-tab wins over a stale browser-action override colliding on Ctrl+W', () => {

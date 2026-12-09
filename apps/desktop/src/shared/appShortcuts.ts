@@ -699,6 +699,12 @@ export const APP_SHORTCUT_DEFINITIONS: ReadonlyArray<AppShortcutDefinition> = [
     rebindable: true,
     getDefaultCombos: (platform) => [modCombo('KeyL', platform)],
   },
+  // Alt+←/→ is the browser back/forward convention on Windows and Linux, where word
+  // movement uses Ctrl+←/→. On macOS ⌥←/⌥→ moves the caret by word, and the guest
+  // webview handler in main cannot tell whether a page text field has focus, so binding
+  // them would swallow word movement in every web form. The macOS browser keys ⌘[ / ⌘]
+  // already belong to session-history-*, so macOS ships no default; users can still
+  // assign one in Settings.
   {
     id: 'browser-back',
     scope: 'browser',
@@ -706,7 +712,8 @@ export const APP_SHORTCUT_DEFINITIONS: ReadonlyArray<AppShortcutDefinition> = [
     labelKey: 'settings.shortcuts.items.browser-back.label',
     descriptionKey: 'settings.shortcuts.items.browser-back.description',
     rebindable: true,
-    getDefaultCombos: () => [combo('ArrowLeft', { alt: true })],
+    getDefaultCombos: (platform) =>
+      platform === 'darwin' ? [] : [combo('ArrowLeft', { alt: true })],
   },
   {
     id: 'browser-forward',
@@ -715,7 +722,8 @@ export const APP_SHORTCUT_DEFINITIONS: ReadonlyArray<AppShortcutDefinition> = [
     labelKey: 'settings.shortcuts.items.browser-forward.label',
     descriptionKey: 'settings.shortcuts.items.browser-forward.description',
     rebindable: true,
-    getDefaultCombos: () => [combo('ArrowRight', { alt: true })],
+    getDefaultCombos: (platform) =>
+      platform === 'darwin' ? [] : [combo('ArrowRight', { alt: true })],
   },
   {
     id: 'browser-reload',
