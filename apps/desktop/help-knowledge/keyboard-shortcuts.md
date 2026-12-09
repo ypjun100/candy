@@ -50,7 +50,7 @@ Open **Settings > Keyboard Shortcuts** (or press **Mod+/** anywhere for the live
 **Documents & Built-in Browser:**
 
 - **Find in page** — Mod+F; **Search in project** — Mod+Shift+F; **Save file** — Mod+S
-- Built-in browser: **Focus address bar** Mod+L, **Browser back / forward** Alt+← / Alt+→, **Reload page** Mod+R or F5
+- Built-in browser: **Focus address bar** Mod+L, **Browser back / forward** Windows / Linux: Alt+← / Alt+→ (unset by default on macOS, where ⌥← / ⌥→ move the cursor by word in text fields; assign your own keys in Settings > Keyboard Shortcuts), **Reload page** Mod+R or F5
 
 **Customizing shortcuts & Terminal compatibility:**
 
